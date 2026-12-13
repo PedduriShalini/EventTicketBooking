@@ -6,7 +6,9 @@ const connectDB = require("./config/db");
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
+
     try {
+
         await connectDB();
 
         app.listen(PORT, () => {
@@ -14,7 +16,9 @@ const startServer = async () => {
         });
 
     } catch (error) {
+
         console.log("Server Error:", error.message);
+
         process.exit(1);
     }
 };

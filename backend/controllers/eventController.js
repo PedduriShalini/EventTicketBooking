@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const createEvent = async (req, res) => {
 
     try {
+
         const {
             eventCode,
             name,
@@ -26,12 +27,14 @@ const createEvent = async (req, res) => {
         }
 
         if (typeof eventCode !== "string") {
+
             return res.status(400).json({
                 message: "Invalid event code"
             });
         }
 
         if (!Number.isFinite(ticketPrice) || ticketPrice < 0) {
+
             return res.status(400).json({
                 message: "Invalid ticket price"
             });
@@ -50,6 +53,7 @@ const createEvent = async (req, res) => {
         });
 
         if (existingEvent) {
+
             return res.status(409).json({
                 message: "Event code already exists"
             });
@@ -75,12 +79,14 @@ const createEvent = async (req, res) => {
     } catch (error) {
 
         if (error.code === 11000) {
+
             return res.status(409).json({
                 message: "Event code already exists"
             });
         }
 
         if (error.name === "ValidationError") {
+
             return res.status(400).json({
                 message: "Invalid event details"
             });
@@ -97,6 +103,7 @@ const createEvent = async (req, res) => {
 const getEvents = async (req, res) => {
 
     try {
+
         const events = await Event.find({
             dateTime: { $gt: new Date() }
         }).sort({ dateTime: 1 });
@@ -118,9 +125,11 @@ const getEvents = async (req, res) => {
 const updateEvent = async (req, res) => {
 
     try {
+
         const eventId = req.params.id;
 
         if (!mongoose.isValidObjectId(eventId)) {
+
             return res.status(404).json({
                 message: "Event not found"
             });
@@ -129,6 +138,7 @@ const updateEvent = async (req, res) => {
         const event = await Event.findById(eventId);
 
         if (!event) {
+
             return res.status(404).json({
                 message: "Event not found"
             });
@@ -146,7 +156,9 @@ const updateEvent = async (req, res) => {
 
         if (eventCode !== undefined) {
 
-            if (typeof eventCode !== "string" || !eventCode.trim()) {
+            if (typeof eventCode !== "string" ||
+                !eventCode.trim()) {
+
                 return res.status(400).json({
                     message: "Invalid event code"
                 });
@@ -158,6 +170,7 @@ const updateEvent = async (req, res) => {
             });
 
             if (existingEvent) {
+
                 return res.status(409).json({
                     message: "Event code already exists"
                 });
@@ -185,6 +198,7 @@ const updateEvent = async (req, res) => {
         if (ticketPrice !== undefined) {
 
             if (!Number.isFinite(ticketPrice) || ticketPrice < 0) {
+
                 return res.status(400).json({
                     message: "Invalid ticket price"
                 });
@@ -216,12 +230,14 @@ const updateEvent = async (req, res) => {
     } catch (error) {
 
         if (error.code === 11000) {
+
             return res.status(409).json({
                 message: "Event code already exists"
             });
         }
 
         if (error.name === "ValidationError") {
+
             return res.status(400).json({
                 message: "Invalid event details"
             });
@@ -238,9 +254,11 @@ const updateEvent = async (req, res) => {
 const deleteEvent = async (req, res) => {
 
     try {
+
         const eventId = req.params.id;
 
         if (!mongoose.isValidObjectId(eventId)) {
+
             return res.status(404).json({
                 message: "Event not found"
             });
@@ -249,6 +267,7 @@ const deleteEvent = async (req, res) => {
         const event = await Event.findByIdAndDelete(eventId);
 
         if (!event) {
+
             return res.status(404).json({
                 message: "Event not found"
             });
@@ -268,9 +287,14 @@ const deleteEvent = async (req, res) => {
 
 // Search Events
 
+const escapeSearch = (text) => {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
 const searchEvents = async (req, res) => {
 
     try {
+
         const {
             name,
             venue,
@@ -286,6 +310,7 @@ const searchEvents = async (req, res) => {
         };
 
         if (name) {
+
             filter.name = {
                 $regex: escapeSearch(name),
                 $options: "i"
@@ -293,6 +318,7 @@ const searchEvents = async (req, res) => {
         }
 
         if (venue) {
+
             filter.venue = {
                 $regex: escapeSearch(venue),
                 $options: "i"
@@ -300,6 +326,7 @@ const searchEvents = async (req, res) => {
         }
 
         if (category) {
+
             filter.category = {
                 $regex: escapeSearch(category),
                 $options: "i"
@@ -313,6 +340,7 @@ const searchEvents = async (req, res) => {
             if (minPrice) {
 
                 if (!Number.isFinite(Number(minPrice))) {
+
                     return res.status(400).json({
                         message: "Invalid minimum price"
                     });
@@ -324,6 +352,7 @@ const searchEvents = async (req, res) => {
             if (maxPrice) {
 
                 if (!Number.isFinite(Number(maxPrice))) {
+
                     return res.status(400).json({
                         message: "Invalid maximum price"
                     });
@@ -338,6 +367,7 @@ const searchEvents = async (req, res) => {
             const startDate = new Date(from);
 
             if (isNaN(startDate.getTime())) {
+
                 return res.status(400).json({
                     message: "Invalid start date"
                 });
@@ -351,6 +381,7 @@ const searchEvents = async (req, res) => {
             const endDate = new Date(to);
 
             if (isNaN(endDate.getTime())) {
+
                 return res.status(400).json({
                     message: "Invalid end date"
                 });
@@ -374,9 +405,58 @@ const searchEvents = async (req, res) => {
     }
 };
 
+// Add Seats
 
-const escapeSearch = (text) => {
-    return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const addSeats = async (req, res) => {
+
+    try {
+
+        const eventId = req.params.id;
+
+        const { seats } = req.body || {};
+
+        if (!Number.isSafeInteger(seats) || seats <= 0) {
+
+            return res.status(400).json({
+                message: "Enter a valid number of seats"
+            });
+        }
+
+        if (!mongoose.isValidObjectId(eventId)) {
+
+            return res.status(404).json({
+                message: "Event not found"
+            });
+        }
+
+        const event = await Event.findByIdAndUpdate(
+            eventId,
+            {
+                $inc: { seatsAvailable: seats }
+            },
+            {
+                returnDocument: "after"
+            }
+        );
+
+        if (!event) {
+
+            return res.status(404).json({
+                message: "Event not found"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Seats added successfully",
+            event: event
+        });
+
+    } catch (error) {
+
+        return res.status(500).json({
+            message: "Internal server error"
+        });
+    }
 };
 
 module.exports = {
@@ -384,5 +464,6 @@ module.exports = {
     getEvents,
     updateEvent,
     deleteEvent,
-    searchEvents
+    searchEvents,
+    addSeats
 };
