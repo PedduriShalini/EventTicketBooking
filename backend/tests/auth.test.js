@@ -1,13 +1,15 @@
-test("It needs to return error if name is missing", async () => {
-    const user = {
-        email: "testRegister@gmail.com",
-        password: "Test@123"
-    };
+const request = require("supertest");
+const app = require("../app");
 
-    const res = await request(app)
+test("Register without name", async () => {
+
+    const response = await request(app)
         .post("/api/auth/register")
-        .send(user);
+        .send({
+            email: "testRegister@gmail.com",
+            password: "Test@123"
+        });
 
-    expect(res.status).toBe(400);
-    expect(res.body.message).toBe("Name is required");
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Name is required");
 });
