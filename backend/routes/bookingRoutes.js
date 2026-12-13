@@ -4,14 +4,18 @@ const router = express.Router();
 
 const {
     getMyBookings,
-    cancelBooking
+    cancelBooking,
+    getAllBookings
 } = require("../controllers/bookingController");
 
 const {
-    verifyToken
+    verifyToken,
+    isAdmin
 } = require("../middleware/authMiddleware");
 
 router.get("/me", verifyToken, getMyBookings);
+
+router.get("/all", verifyToken, isAdmin, getAllBookings);
 
 router.post("/:id/cancel", verifyToken, cancelBooking);
 

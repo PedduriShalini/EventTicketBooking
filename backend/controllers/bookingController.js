@@ -5,7 +5,19 @@ const mongoose = require("mongoose");
 // Book Tickets
 
 const bookTickets = async (req, res) => {
+   const bookTickets = async (req, res) => {
 
+    try {
+
+        if (req.user.role !== "user") {
+            return res.status(403).json({
+                message: "Only users can book tickets"
+            });
+        }
+
+        const eventId = req.params.id;
+
+        const { tickets } = req.body || {};
     try {
 
         const eventId = req.params.id;
@@ -210,8 +222,58 @@ const cancelBooking = async (req, res) => {
     }
 };
 
+// Get all bookings for admin
+
+const getAllBookings = async (req, res) => {
+
+    try {
+
+        const bookings = await Booking.find()
+            .populate("userId", "name email")
+            .populate("eventId", "name venue dateTime eventCode")
+            .sort({ bookedAt: -1 });
+
+        let totalRevenue = 0;
+        let ticketsSold = 0;
+        let confirmedBookings = 0;
+        let cancelledBookings = 0;
+
+        for (const booking of bookings) {
+
+            if (booking.status === "confirmed") {
+
+                totalRevenue += Math.round(booking.totalPrice * 100);
+                ticketsSold += booking.tickets;
+                confirmedBookings++;
+
+            } else if (booking.status === "cancelled") {
+
+                cancelledBookings++;
+            }
+        }
+
+        return res.status(200).json({
+            totalBookings: bookings.length,
+            confirmedBookings,
+            cancelledBookings,
+            ticketsSold,
+            totalRevenue: totalRevenue / 100,
+            bookings
+        });
+
+    } catch (error) {
+
+        console.log("Get bookings error:", error.message);
+
+        return res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+};
+
 module.exports = {
     bookTickets,
     getMyBookings,
-    cancelBooking
+    cancelBooking,
+    getAllBookings
 };

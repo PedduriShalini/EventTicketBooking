@@ -10,9 +10,12 @@ const Booking = require("../models/Booking");
 
 let userToken;
 let anotherToken;
+let adminToken;
+
 let event;
 let user;
 let anotherUser;
+let admin;
 
 beforeAll(async () => {
 
@@ -42,6 +45,13 @@ beforeAll(async () => {
         role: "user"
     });
 
+    admin = await User.create({
+        name: "Admin",
+        email: "bookingadmin@example.com",
+        password: hashedPassword,
+        role: "admin"
+    });
+
     const login = await request(app)
         .post("/api/auth/login")
         .send({
@@ -61,6 +71,16 @@ beforeAll(async () => {
         .expect(200);
 
     anotherToken = anotherLogin.body.token;
+
+    const adminLogin = await request(app)
+        .post("/api/auth/login")
+        .send({
+            email: admin.email,
+            password: "Test@123"
+        })
+        .expect(200);
+
+    adminToken = adminLogin.body.token;
 
 }, 30000);
 
@@ -86,11 +106,33 @@ describe("Book Tickets API", () => {
 
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
-            .send({
-                tickets: 2
-            });
+            .send({ tickets: 2 });
 
         expect(response.status).toBe(401);
+    });
+
+    test("Admin cannot book tickets", async () => {
+
+        const response = await request(app)
+            .post("/api/events/" + event._id + "/book")
+            .set("Authorization", "Bearer " + adminToken)
+            .send({ tickets: 2 });
+
+        expect(response.status).toBe(403);
+
+        expect(response.body.message).toBe(
+            "Only users can book tickets"
+        );
+
+        const updatedEvent = await Event.findById(event._id);
+
+        expect(updatedEvent.seatsAvailable).toBe(50);
+
+        const booking = await Booking.findOne({
+            eventId: event._id
+        });
+
+        expect(booking).toBeNull();
     });
 
     test("Book zero tickets", async () => {
@@ -98,9 +140,7 @@ describe("Book Tickets API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: 0
-            });
+            .send({ tickets: 0 });
 
         expect(response.status).toBe(400);
     });
@@ -110,9 +150,7 @@ describe("Book Tickets API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: -2
-            });
+            .send({ tickets: -2 });
 
         expect(response.status).toBe(400);
     });
@@ -122,9 +160,7 @@ describe("Book Tickets API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: 1.5
-            });
+            .send({ tickets: 1.5 });
 
         expect(response.status).toBe(400);
     });
@@ -134,9 +170,7 @@ describe("Book Tickets API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: 60
-            });
+            .send({ tickets: 60 });
 
         expect(response.status).toBe(400);
 
@@ -154,9 +188,7 @@ describe("Book Tickets API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: 2
-            });
+            .send({ tickets: 2 });
 
         expect(response.status).toBe(400);
     });
@@ -166,9 +198,7 @@ describe("Book Tickets API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: 3
-            });
+            .send({ tickets: 3 });
 
         expect(response.status).toBe(201);
         expect(response.body.booking.tickets).toBe(3);
@@ -217,6 +247,104 @@ describe("My Bookings API", () => {
 
 });
 
+// Admin Bookings
+
+describe("Admin Bookings API", () => {
+
+    test("Normal user cannot view all bookings", async () => {
+
+        const response = await request(app)
+            .get("/api/bookings/all")
+            .set("Authorization", "Bearer " + userToken);
+
+        expect(response.status).toBe(403);
+    });
+
+    test("Admin can view all bookings", async () => {
+
+        const booking = await request(app)
+            .post("/api/events/" + event._id + "/book")
+            .set("Authorization", "Bearer " + userToken)
+            .send({ tickets: 2 })
+            .expect(201);
+
+        const response = await request(app)
+            .get("/api/bookings/all")
+            .set("Authorization", "Bearer " + adminToken);
+
+        expect(response.status).toBe(200);
+
+        const savedBooking = response.body.bookings.find(
+            (item) => item._id === booking.body.booking._id
+        );
+
+        expect(savedBooking).toBeDefined();
+        expect(savedBooking.userId.name).toBe("Shalini");
+        expect(savedBooking.tickets).toBe(2);
+        expect(savedBooking.totalPrice).toBe(1000);
+    });
+
+    test("Cancelled bookings are excluded from revenue", async () => {
+
+        const before = await request(app)
+            .get("/api/bookings/all")
+            .set("Authorization", "Bearer " + adminToken)
+            .expect(200);
+
+        const booking = await request(app)
+            .post("/api/events/" + event._id + "/book")
+            .set("Authorization", "Bearer " + userToken)
+            .send({ tickets: 2 })
+            .expect(201);
+
+        const bookingId = booking.body.booking._id;
+
+        const confirmed = await request(app)
+            .get("/api/bookings/all")
+            .set("Authorization", "Bearer " + adminToken)
+            .expect(200);
+
+        expect(confirmed.body.totalRevenue).toBeCloseTo(
+            before.body.totalRevenue + 1000
+        );
+
+        expect(confirmed.body.ticketsSold).toBe(
+            before.body.ticketsSold + 2
+        );
+
+        await request(app)
+            .post("/api/bookings/" + bookingId + "/cancel")
+            .set("Authorization", "Bearer " + userToken)
+            .expect(200);
+
+        const response = await request(app)
+            .get("/api/bookings/all")
+            .set("Authorization", "Bearer " + adminToken);
+
+        expect(response.status).toBe(200);
+
+        expect(response.body.totalRevenue).toBeCloseTo(
+            before.body.totalRevenue
+        );
+
+        expect(response.body.ticketsSold).toBe(
+            before.body.ticketsSold
+        );
+
+        expect(response.body.cancelledBookings).toBe(
+            before.body.cancelledBookings + 1
+        );
+
+        const cancelledBooking = response.body.bookings.find(
+            (item) => item._id === bookingId
+        );
+
+        expect(cancelledBooking.status).toBe("cancelled");
+
+    }, 15000);
+
+});
+
 // Cancel Booking
 
 describe("Cancel Booking API", () => {
@@ -228,9 +356,7 @@ describe("Cancel Booking API", () => {
         const response = await request(app)
             .post("/api/events/" + event._id + "/book")
             .set("Authorization", "Bearer " + userToken)
-            .send({
-                tickets: 2
-            })
+            .send({ tickets: 2 })
             .expect(201);
 
         bookingId = response.body.booking._id;
@@ -327,6 +453,10 @@ afterAll(async () => {
 
         if (anotherUser) {
             await User.deleteOne({ _id: anotherUser._id });
+        }
+
+        if (admin) {
+            await User.deleteOne({ _id: admin._id });
         }
     }
 
